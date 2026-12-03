@@ -63,7 +63,7 @@ _BASE = ParagraphStyle("base", fontName=GOTHIC, fontSize=9.5, leading=14.5,
                        textColor=C_TEXT, wordWrap="CJK")
 ST = {
     "body": _BASE,
-    "body_min": ParagraphStyle("body_min", parent=_BASE, fontName=MINCHO, fontSize=10, leading=16),
+    "body_min": ParagraphStyle("body_min", parent=_BASE, fontName=MINCHO, fontSize=10, leading=15),
     "small": ParagraphStyle("small", parent=_BASE, fontSize=8, leading=11, textColor=C_MUTED),
     "title": ParagraphStyle("title", parent=_BASE, fontSize=17, leading=22, textColor=C_PRIMARY,
                             spaceAfter=2 * mm),
@@ -168,8 +168,8 @@ def grid_style(header_rows=1, header_cols=0, extra=None):
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("LEFTPADDING", (0, 0), (-1, -1), 2 * mm),
         ("RIGHTPADDING", (0, 0), (-1, -1), 2 * mm),
-        ("TOPPADDING", (0, 0), (-1, -1), 1.2 * mm),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 1.6 * mm),
+        ("TOPPADDING", (0, 0), (-1, -1), 1.0 * mm),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 1.4 * mm),
     ]
     if header_rows:
         cmds.append(("BACKGROUND", (0, 0), (-1, header_rows - 1), C_HEAD))
@@ -245,8 +245,8 @@ def body_box(text):
         ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FAFCFF")),
         ("LEFTPADDING", (0, 0), (-1, -1), 4 * mm),
         ("RIGHTPADDING", (0, 0), (-1, -1), 4 * mm),
-        ("TOPPADDING", (0, 0), (-1, -1), 3 * mm),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5 * mm),
+        ("TOPPADDING", (0, 0), (-1, -1), 2.5 * mm),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3 * mm),
     ]))
     return t
 
@@ -310,7 +310,7 @@ def _build(story, footer_fn, title):
     doc = SimpleDocTemplate(
         buf, pagesize=A4,
         leftMargin=MARGIN_X, rightMargin=MARGIN_X,
-        topMargin=14 * mm, bottomMargin=28 * mm,
+        topMargin=13 * mm, bottomMargin=23 * mm,
         title=title, author="団体間照会・回答システム",
     )
     doc.build(story, canvasmaker=_make_canvas(footer_fn))
@@ -367,6 +367,14 @@ def format_answer(q, value, width):
 
 # ---------------------------------------------------------------- approval PDF
 
+def _responder_table(org, unit, email):
+    w = [CONTENT_W * 0.3, CONTENT_W * 0.3, CONTENT_W * 0.4]
+    t = Table([[P("団体名", "cell_head"), P("部署名", "cell_head"), P("業務アドレス", "cell_head")],
+               [PT(org or "—", "cell"), PT(unit or "—", "cell"), PT(email or "—", "cell")]], colWidths=w)
+    t.setStyle(grid_style())
+    return t
+
+
 def build_approval_pdf(ctx):
     ctx = ctx or {}
     inq = ctx.get("inquiry") or {}
@@ -388,7 +396,7 @@ def build_approval_pdf(ctx):
         P(f"出力日時 {esc(gen)}", "small"),
     ]
     story.append(header_block(head_left, ctx.get("stamps")))
-    story.append(Spacer(1, 5 * mm))
+    story.append(Spacer(1, 3 * mm))
 
     story.append(section_bar("照会の内容"))
     story.append(Spacer(1, 2 * mm))
@@ -397,7 +405,7 @@ def build_approval_pdf(ctx):
     story.append(P("照会本文", "h3"))
     story.append(Spacer(1, 1 * mm))
     story.append(body_box(inq.get("body")))
-    story.append(Spacer(1, 5 * mm))
+    story.append(Spacer(1, 4 * mm))
 
     story.append(section_bar("回答案"))
     story.append(Spacer(1, 2 * mm))
@@ -422,14 +430,12 @@ def build_approval_pdf(ctx):
     story.append(t)
     story.append(Spacer(1, 2 * mm))
     story.append(P("* は必須の設問です。表示条件により対象外となった設問は省略しています。", "small"))
-    story.append(Spacer(1, 5 * mm))
+    story.append(Spacer(1, 2 * mm))
 
     story.append(KeepTogether([
-        section_bar("回答する組織"),
-        Spacer(1, 2 * mm),
-        kv_table([("団体名", org or "—"), ("部署名", unit or "—"), ("業務アドレス", email or "—")]),
-        Spacer(1, 2 * mm),
-        P(f"この回答案は {esc(org)} {esc(unit)}（{esc(email)}）として回答される予定です。", "note"),
+        section_bar("回答する組織（業務アドレス）"),
+        Spacer(1, 1 * mm),
+        _responder_table(org, unit, email),
     ]))
 
     note = f"この回答案は {org} {unit}（{email}）として回答される予定です"
@@ -550,12 +556,21 @@ def _nice_max(v):
     return 10 * exp
 
 
-def hbar_chart(labels, values, width=CONTENT_W, value_fmt=fmt_num, unit=""):
+def hbar_chart(labels, values_in, width=CONTENT_W, value_fmt=fmt_num, unit=""):
     labels = [str(l) for l in labels]
-    values = [float(v or 0) for v in values]
+    values = []
+    for v in values_in:
+        try:
+            values.append(float(v or 0))
+        except (TypeError, ValueError):
+            values.append(0.0)
     n = max(1, len(values))
-    bar_h = 7 * mm
-    label_w = 46 * mm
+    # 1ページに収まるよう棒の太さを調整（件数が多い場合は呼び出し側で間引く）
+    bar_h = max(3.2 * mm, min(7 * mm, 190 * mm / n))
+    fsize = 8 if bar_h >= 5 * mm else 6.5
+    shown = [_short(l, 18) for l in labels]
+    longest = max([pdfmetrics.stringWidth(l, GOTHIC, fsize) for l in shown] + [0])
+    label_w = min(72 * mm, max(24 * mm, longest + 6 * mm))
     h = n * bar_h + 14 * mm
     d = Drawing(width, h)
     ch = HorizontalBarChart()
@@ -565,9 +580,9 @@ def hbar_chart(labels, values, width=CONTENT_W, value_fmt=fmt_num, unit=""):
     ch.height = n * bar_h
     # 上から順に並ぶよう逆順
     ch.data = [list(reversed(values))]
-    ch.categoryAxis.categoryNames = [_short(l, 18) for l in reversed(labels)]
+    ch.categoryAxis.categoryNames = list(reversed(shown))
     ch.categoryAxis.labels.fontName = GOTHIC
-    ch.categoryAxis.labels.fontSize = 8
+    ch.categoryAxis.labels.fontSize = fsize
     ch.categoryAxis.labels.boxAnchor = "e"
     ch.categoryAxis.labels.dx = -2
     ch.categoryAxis.strokeColor = C_GRID
@@ -587,7 +602,7 @@ def hbar_chart(labels, values, width=CONTENT_W, value_fmt=fmt_num, unit=""):
     ch.groupSpacing = bar_h * 0.4
     ch.barLabelFormat = lambda v: value_fmt(v) + (unit or "")
     ch.barLabels.fontName = GOTHIC
-    ch.barLabels.fontSize = 7.5
+    ch.barLabels.fontSize = min(7.5, fsize)
     ch.barLabels.fillColor = C_TEXT
     ch.barLabels.boxAnchor = "w"
     ch.barLabels.dx = 3
@@ -617,8 +632,9 @@ def line_chart(timeline, total, width=CONTENT_W, height=58 * mm):
         ch.categoryAxis.categoryNames = [nm if i % step == 0 else "" for i, nm in enumerate(names)]
     top = max([total or 0] + vals)
     ch.valueAxis.valueMin = 0
-    ch.valueAxis.valueMax = max(1, int(top))
-    ch.valueAxis.valueStep = max(1, int(_nice_max(top) / 5)) if top > 5 else 1
+    step = max(1, int(_nice_max(top) / 5)) if top > 5 else 1
+    ch.valueAxis.valueMax = max(1, -(-int(top) // step) * step)
+    ch.valueAxis.valueStep = step
     ch.valueAxis.labels.fontName = GOTHIC
     ch.valueAxis.labels.fontSize = 7.5
     ch.valueAxis.labelTextFormat = lambda v: fmt_num(v)
@@ -629,7 +645,8 @@ def line_chart(timeline, total, width=CONTENT_W, height=58 * mm):
     ch.lines[0].strokeWidth = 2
     from reportlab.graphics.widgets.markers import makeMarker
     ch.lines[0].symbol = makeMarker("FilledCircle", size=4, fillColor=C_PRIMARY, strokeColor=C_PRIMARY)
-    ch.lineLabelFormat = lambda v: fmt_num(v)
+    if len(vals) <= 14:
+        ch.lineLabelFormat = lambda v: fmt_num(v)
     ch.lineLabels.fontName = GOTHIC
     ch.lineLabels.fontSize = 7
     ch.lineLabels.fillColor = C_PRIMARY
@@ -655,15 +672,26 @@ def _q_header(no, q):
     return t
 
 
+MAX_BARS = 55
+
+
+def _to_float(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _report_choice(q):
     counts = [c for c in (q.get("counts") or []) if isinstance(c, dict)]
     if not counts or not q.get("n"):
         return [P("まだ回答がありません", "empty")]
-    n = q.get("n") or 0
-    out = [hbar_chart([c.get("option") for c in counts], [c.get("count") or 0 for c in counts])]
+    n = _to_float(q.get("n"))
+    shown = counts[:MAX_BARS]
+    out = [hbar_chart([c.get("option") for c in shown], [c.get("count") or 0 for c in shown])]
     data = [[P("選択肢", "cell_head"), P("件数", "cell_r"), P("割合", "cell_r")]]
     for c in counts:
-        cnt = c.get("count") or 0
+        cnt = _to_float(c.get("count"))
         pct = f"{cnt / n * 100:.1f}%" if n else "—"
         data.append([PT(c.get("option"), "cell"), P(fmt_num(cnt), "cell_r"), P(pct, "cell_r")])
     t = Table(data, colWidths=[CONTENT_W - 60 * mm, 30 * mm, 30 * mm])
@@ -691,7 +719,11 @@ def _report_number(q):
     out = [t]
     by_org = [b for b in (q.get("by_org") or []) if isinstance(b, dict) and b.get("value") is not None]
     if by_org:
-        out += [Spacer(1, 2 * mm), P("団体別", "small"),
+        note = "団体別"
+        if len(by_org) > MAX_BARS:
+            by_org = sorted(by_org, key=lambda b: _to_float(b.get("value")), reverse=True)[:MAX_BARS]
+            note = f"団体別（値の大きい上位{MAX_BARS}団体を表示）"
+        out += [Spacer(1, 2 * mm), P(note, "small"),
                 hbar_chart([b.get("org") for b in by_org], [b.get("value") for b in by_org],
                            unit=(" " + unit) if unit else "")]
     return out
@@ -782,11 +814,12 @@ def build_report_pdf(ctx):
         story.append(P("まだ回答がありません", "empty"))
     story.append(Spacer(1, 5 * mm))
 
-    story.append(section_bar("設問ごとの集計"))
-    story.append(Spacer(1, 3 * mm))
+    # 見出し帯がページ末尾に取り残されないよう、最初の設問ブロックと一緒に置く
+    pending = [section_bar("設問ごとの集計"), Spacer(1, 3 * mm)]
     qs = agg.get("questions") or []
     if not qs:
-        story.append(P("集計対象の設問がありません", "empty"))
+        story.append(KeepTogether(pending + [P("集計対象の設問がありません", "empty")]))
+        pending = []
     for i, q in enumerate(qs, 1):
         t = q.get("type")
         if t == "choice":
@@ -797,10 +830,9 @@ def build_report_pdf(ctx):
             body = _report_table(q)
         else:
             body = _report_list(q)
-        head = [_q_header(i, q), Spacer(1, 2 * mm)]
-        # 見出しと最初の要素は同じページに
-        story.append(KeepTogether(head + body[:1]))
-        story.extend(body[1:])
+        # 設問の見出し・グラフ・表はなるべく同じページに（収まらなければ自動で分割）
+        story.append(KeepTogether(pending + [_q_header(i, q), Spacer(1, 2 * mm)] + body))
+        pending = []
         story.append(Spacer(1, 6 * mm))
 
     title = inq.get("title") or ""
