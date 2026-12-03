@@ -127,6 +127,8 @@
     return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   }
   function fmtHM(d) { return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+  // 今日以外に保存したものは日付も付ける
+  function fmtSaved(d) { const n = new Date(); return (d.toDateString() === n.toDateString() ? '' : (d.getMonth() + 1) + '/' + d.getDate() + ' ') + fmtHM(d); }
   function fmtNum(n, digits) {
     if (n == null || n === '' || isNaN(n)) return '—';
     return Number(n).toLocaleString('ja-JP', { maximumFractionDigits: digits == null ? 1 : digits });
@@ -897,7 +899,7 @@
       approved: !!approvalValid,
       approvedSnapshot: approvalValid ? JSON.stringify(data) : null,
       errors: {},
-      saveState: r.draft_updated_at ? { kind: 'ok', text: '保存しました ' + fmtHM(parseDT(r.draft_updated_at) || new Date()) } : { kind: '', text: '入力すると自動で保存されます' },
+      saveState: r.draft_updated_at ? { kind: 'ok', text: '保存しました ' + fmtSaved(parseDT(r.draft_updated_at) || new Date()) } : { kind: '', text: '入力すると自動で保存されます' },
     };
     let timer = null, pending = false, saving = null;
     const saveEl = h('span', { class: 'save-state', 'aria-live': 'polite' });

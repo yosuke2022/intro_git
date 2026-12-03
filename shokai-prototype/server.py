@@ -484,7 +484,8 @@ def approval_pdf(c, rid):
                                    "stamps": jload(addr["org_stamps"], []), "generated_at": now_min()})
     c.conn.execute("INSERT INTO approval_pdfs(recipient_id,code,data_hash,version_label,created_at) VALUES(?,?,?,?,?)",
                    (rid, code, logic.data_hash(clean), nver, db.now_str()))
-    c.conn.execute("UPDATE recipients SET status='approving' WHERE id=?", (rid,))
+    # 回答済み（訂正の決裁中）は回答済みのまま扱い、集計・リマインド対象から外れないようにする
+    c.conn.execute("UPDATE recipients SET status='approving' WHERE id=? AND status NOT IN ('answered','amended')", (rid,))
     db.audit(c.conn, c.user["id"], c.address["id"], "approval_pdf", f"recipient:{rid} code:{code}")
     return FileResponse(data, "application/pdf", f"決裁用_回答案_{rid}_v{nver}.pdf")
 
